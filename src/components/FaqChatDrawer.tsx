@@ -2,20 +2,14 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   MessageSquare,
   X,
-  Settings,
   Send,
-  RotateCcw,
   AlertCircle,
-  Copy,
-  Check,
-  Activity,
 } from 'lucide-react';
 import { getLocalFaqResponse } from '../data/faqFallback';
 
 export const DEFAULT_WEBHOOK_URL =
   'https://n8n-n8n.awzz6p.easypanel.host/webhook/green-tech-faq';
 
-const STORAGE_WEBHOOK_KEY = 'green_tech_n8n_webhook_url';
 const STORAGE_SESSION_KEY = 'green_tech_chat_session_id';
 
 export type WebhookConnectionState = 'ready' | 'connected' | 'fallback';
@@ -35,47 +29,6 @@ const FAQ_PRESETS = [
   'Cara pasang Smart WiFi Plug?',
 ];
 
-const N8N_WORKFLOW_TEMPLATE = {
-  name: 'Green Tech FAQ Webhook',
-  nodes: [
-    {
-      parameters: {
-        httpMethod: 'POST',
-        path: 'green-tech-faq',
-        responseMode: 'responseNode',
-        options: {
-          allowedOrigins: '*',
-        },
-      },
-      id: 'webhook-green-tech-faq',
-      name: 'Webhook Green Tech FAQ',
-      type: 'n8n-nodes-base.webhook',
-      typeVersion: 2,
-      position: [260, 300],
-      webhookId: 'green-tech-faq',
-    },
-    {
-      parameters: {
-        respondWith: 'json',
-        responseBody:
-          '={{ { "output": "Terima kasih. Pertanyaan diterima untuk sesi " + $json.body.sessionId + ": " + $json.body.chatInput } }}',
-        options: {},
-      },
-      id: 'respond-green-tech-faq',
-      name: 'Respond to Webhook',
-      type: 'n8n-nodes-base.respondToWebhook',
-      typeVersion: 1.1,
-      position: [560, 300],
-    },
-  ],
-  connections: {
-    'Webhook Green Tech FAQ': {
-      main: [[{ node: 'Respond to Webhook', type: 'main', index: 0 }]],
-    },
-  },
-  active: true,
-};
-
 function getOrCreateSessionId(): string {
   try {
     const existing = localStorage.getItem(STORAGE_SESSION_KEY);
@@ -88,14 +41,6 @@ function getOrCreateSessionId(): string {
     return generated;
   } catch {
     return `gt-${Date.now()}`;
-  }
-}
-
-function getInitialWebhookUrl(): string {
-  try {
-    return localStorage.getItem(STORAGE_WEBHOOK_KEY) || DEFAULT_WEBHOOK_URL;
-  } catch {
-    return DEFAULT_WEBHOOK_URL;
   }
 }
 
@@ -181,7 +126,6 @@ async function fetchWebhookWithProxyFallback(
       if (directErr instanceof Error && directErr.name === 'AbortError') {
         throw directErr;
       }
-      // CORS or browser network block: transparently retry via same-origin /api/faq proxy
       const proxyResponse = await fetch('/api/faq', {
         method: 'POST',
         headers: {
@@ -215,14 +159,6 @@ export const FaqChatDrawer: React.FC<FaqChatDrawerProps> = ({
   onPromptConsumed,
   onWebhookStateChange,
 }) => {
-  const [webhookUrl, setWebhookUrl] = useState<string>(getInitialWebhookUrl);
-  const [draftWebhookUrl, setDraftWebhookUrl] = useState<string>(getInitialWebhookUrl);
-  const [showSettings, setShowSettings] = useState(false);
-  const [settingsSavedNote, setSettingsSavedNote] = useState(false);
-  const [isTesting, setIsTesting] = useState(false);
-  const [testStatusMessage, setTestStatusMessage] = useState<string | null>(null);
-  const [copiedTemplate, setCopiedTemplate] = useState(false);
-
   const [sessionId] = useState<string>(getOrCreateSessionId);
   const [inputValue, setInputValue] = useState('');
   const [isSending, setIsSending] = useState(false);
@@ -244,8 +180,8 @@ export const FaqChatDrawer: React.FC<FaqChatDrawerProps> = ({
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    onWebhookStateChange(connectionState, webhookUrl);
-  }, [connectionState, webhookUrl, onWebhookStateChange]);
+    onWebhookStateChange(connectionState, DEFAULT_WEBHOOK_URL);
+  }, [connectionState, onWebhookStateChange]);
 
   useEffect(() => {
     if (isOpen) {
@@ -270,11 +206,9 @@ export const FaqChatDrawer: React.FC<FaqChatDrawerProps> = ({
       setInputValue('');
       setIsSending(true);
 
-      const targetUrl = webhookUrl.trim() || DEFAULT_WEBHOOK_URL;
-
       try {
         const { response } = await fetchWebhookWithProxyFallback(
-          targetUrl,
+          DEFAULT_WEBHOOK_URL,
           {
             chatInput: trimmed,
             sessionId,
@@ -330,10 +264,10 @@ export const FaqChatDrawer: React.FC<FaqChatDrawerProps> = ({
         const errCode = err instanceof Error ? err.message : '';
         const noticeText =
           errCode === 'INACTIVE_404'
-            ? 'Endpoint n8n merespons HTTP 404 (workflow di n8n belum diaktifkan / belum di-toggle Active). Menampilkan jawaban terverifikasi dari basis pengetahuan lokal.'
+            ? 'Layanan asisten daring sedang tidak aktif. Menampilkan jawaban terverifikasi dari basis pengetahuan lokal.'
             : errName === 'AbortError' || errCode === 'TIMEOUT'
-            ? 'Waktu tunggu respons agen n8n melebihi 35 detik. Menampilkan jawaban terverifikasi dari basis pengetahuan lokal.'
-            : 'Webhook n8n tidak merespons atau terblokir kebijakan CORS browser. Menampilkan jawaban terverifikasi dari basis pengetahuan lokal.';
+            ? 'Waktu tunggu respons melebihi batas. Menampilkan jawaban terverifikasi dari basis pengetahuan lokal.'
+            : 'Koneksi ke layanan asisten sedang terganggu. Menampilkan jawaban terverifikasi dari basis pengetahuan lokal.';
 
         const fallbackAnswer = getLocalFaqResponse(trimmed);
         setMessages((prev) => [
@@ -356,7 +290,7 @@ export const FaqChatDrawer: React.FC<FaqChatDrawerProps> = ({
         setIsSending(false);
       }
     },
-    [isSending, sessionId, webhookUrl]
+    [isSending, sessionId]
   );
 
   useEffect(() => {
@@ -366,85 +300,6 @@ export const FaqChatDrawer: React.FC<FaqChatDrawerProps> = ({
       void sendMessage(promptToRun);
     }
   }, [isOpen, queuedPrompt, onPromptConsumed, sendMessage]);
-
-  const handleSaveWebhook = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = draftWebhookUrl.trim() || DEFAULT_WEBHOOK_URL;
-    setWebhookUrl(cleaned);
-    setDraftWebhookUrl(cleaned);
-    setConnectionState('ready');
-    try {
-      localStorage.setItem(STORAGE_WEBHOOK_KEY, cleaned);
-    } catch {
-      // Ignore storage failures in restricted contexts
-    }
-    setSettingsSavedNote(true);
-    setTimeout(() => {
-      setSettingsSavedNote(false);
-      setShowSettings(false);
-    }, 800);
-  };
-
-  const handleResetWebhook = () => {
-    setDraftWebhookUrl(DEFAULT_WEBHOOK_URL);
-    setWebhookUrl(DEFAULT_WEBHOOK_URL);
-    setConnectionState('ready');
-    setTestStatusMessage(null);
-    try {
-      localStorage.setItem(STORAGE_WEBHOOK_KEY, DEFAULT_WEBHOOK_URL);
-    } catch {
-      // Ignore storage failures
-    }
-  };
-
-  const handleTestWebhook = async () => {
-    const targetUrl = draftWebhookUrl.trim() || DEFAULT_WEBHOOK_URL;
-    setIsTesting(true);
-    setTestStatusMessage('Menguji endpoint...');
-    try {
-      const { response: res, viaProxy } = await fetchWebhookWithProxyFallback(
-        targetUrl,
-        {
-          chatInput: 'ping',
-          sessionId,
-          source: 'green-tech-landing-page',
-        },
-        20000
-      );
-
-      if (res.ok) {
-        setConnectionState('connected');
-        setTestStatusMessage(
-          viaProxy
-            ? `Terhubung via proxy /api/faq (HTTP ${res.status})`
-            : `Terhubung langsung (HTTP ${res.status})`
-        );
-      } else if (res.status === 404) {
-        setConnectionState('fallback');
-        setTestStatusMessage('HTTP 404: Workflow di n8n belum Active');
-      } else {
-        setConnectionState('fallback');
-        setTestStatusMessage(`Respons HTTP ${res.status}`);
-      }
-    } catch {
-      setConnectionState('fallback');
-      setTestStatusMessage('Gagal terhubung ke webhook n8n');
-    } finally {
-      setIsTesting(false);
-    }
-  };
-
-  const handleCopyN8nTemplate = async () => {
-    try {
-      await navigator.clipboard.writeText(
-        JSON.stringify(N8N_WORKFLOW_TEMPLATE, null, 2)
-      );
-      setCopiedTemplate(true);
-      setTimeout(() => setCopiedTemplate(false), 2000);
-    } catch {
-      setTestStatusMessage('Gagal menyalin ke clipboard.');
-    }
-  };
 
   return (
     <div className="fixed bottom-4 right-4 z-40 flex flex-col items-end">
@@ -460,118 +315,19 @@ export const FaqChatDrawer: React.FC<FaqChatDrawerProps> = ({
                 Asisten FAQ Energi & Green Tech
               </div>
               <div className="text-[11px] font-mono text-white/75 truncate mt-0.5">
-                {connectionState === 'connected'
-                  ? 'Webhook n8n Aktif'
-                  : connectionState === 'fallback'
-                  ? 'Mode Basis Lokal (Fallback)'
-                  : 'Siap terhubung ke n8n'}
+                Konsultasi Efisiensi Energi & Produk
               </div>
             </div>
 
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => setShowSettings((s) => !s)}
-                aria-label="Pengaturan URL Webhook n8n"
-                aria-expanded={showSettings}
-                title="Pengaturan Webhook n8n"
-                className={`p-2 rounded-md transition-colors cursor-pointer ${
-                  showSettings
-                    ? 'bg-white/20 text-white'
-                    : 'text-white/80 hover:text-white hover:bg-white/10'
-                }`}
-              >
-                <Settings className="w-4 h-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenChange(false)}
-                aria-label="Tutup jendela chat"
-                className="p-2 text-white/80 hover:text-white hover:bg-white/10 rounded-md transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-
-          {/* Collapsible Webhook Settings Panel */}
-          {showSettings && (
-            <form
-              onSubmit={handleSaveWebhook}
-              className="px-4 py-3 bg-[#F7F7F5] border-b border-[#E2E4DF] space-y-2.5 shrink-0"
+            <button
+              type="button"
+              onClick={() => onOpenChange(false)}
+              aria-label="Tutup jendela chat"
+              className="p-2 text-white/80 hover:text-white hover:bg-white/10 rounded-md transition-colors cursor-pointer shrink-0"
             >
-              <div className="flex items-center justify-between">
-                <label
-                  htmlFor="n8n-webhook-input"
-                  className="text-xs font-medium text-[#141615]"
-                >
-                  Endpoint Webhook n8n (POST JSON)
-                </label>
-                <button
-                  type="button"
-                  onClick={handleResetWebhook}
-                  className="inline-flex items-center gap-1 text-[11px] font-mono text-[#525855] hover:text-[#141615] cursor-pointer"
-                >
-                  <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                  <span>Default</span>
-                </button>
-              </div>
-              <input
-                id="n8n-webhook-input"
-                type="url"
-                value={draftWebhookUrl}
-                onChange={(e) => setDraftWebhookUrl(e.target.value)}
-                placeholder={DEFAULT_WEBHOOK_URL}
-                className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-[#E2E4DF] rounded-md focus:outline-none focus:border-[#1B4332]"
-              />
-              <div className="flex items-center justify-between gap-2 pt-0.5">
-                <span className="text-[11px] font-mono text-[#525855] truncate">
-                  Sesi: {sessionId.slice(0, 14)}
-                </span>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    disabled={isTesting}
-                    onClick={() => void handleTestWebhook()}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-[#141615] hover:text-white text-[#141615] border border-[#E2E4DF] text-[11px] font-medium rounded-md transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    <Activity className="w-3 h-3" aria-hidden="true" />
-                    <span>{isTesting ? 'Menguji...' : 'Uji Koneksi'}</span>
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-3 py-1 bg-[#1B4332] hover:bg-[#143326] text-white text-[11px] font-medium rounded-md transition-colors cursor-pointer"
-                  >
-                    {settingsSavedNote ? 'Tersimpan' : 'Simpan URL'}
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#E2E4DF]">
-                <button
-                  type="button"
-                  onClick={() => void handleCopyN8nTemplate()}
-                  className="inline-flex items-center gap-1.5 text-[11px] font-mono text-[#1B4332] hover:underline underline-offset-2 cursor-pointer"
-                >
-                  {copiedTemplate ? (
-                    <Check className="w-3 h-3" aria-hidden="true" />
-                  ) : (
-                    <Copy className="w-3 h-3" aria-hidden="true" />
-                  )}
-                  <span>
-                    {copiedTemplate
-                      ? 'JSON Node n8n Tersalin'
-                      : 'Salin JSON Node Webhook n8n'}
-                  </span>
-                </button>
-                {testStatusMessage && (
-                  <span className="text-[11px] font-mono text-[#525855] truncate">
-                    {testStatusMessage}
-                  </span>
-                )}
-              </div>
-            </form>
-          )}
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
 
           {/* Message Transcript */}
           <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-[#F7F7F5]">
@@ -607,7 +363,7 @@ export const FaqChatDrawer: React.FC<FaqChatDrawerProps> = ({
                     {isUser ? msg.content : renderFormattedText(msg.content)}
                   </div>
                   <div className="mt-1 px-1 text-[10px] font-mono text-[#525855]">
-                    {isUser ? 'Anda' : msg.source === 'n8n' ? 'n8n Agent' : 'Basis Lokal'} ·{' '}
+                    {isUser ? 'Anda' : msg.source === 'n8n' ? 'Asisten Teknis' : 'Basis Lokal'} ·{' '}
                     {msg.timestamp}
                   </div>
                 </div>

@@ -628,7 +628,7 @@ export default function App() {
                   onClick={() => setIsChatOpen(true)}
                   className="text-xs font-medium text-white underline underline-offset-4 hover:text-white/80 cursor-pointer"
                 >
-                  Buka Asisten FAQ & Pengaturan Webhook
+                  Buka Asisten FAQ Energi
                 </button>
               </div>
             </div>
