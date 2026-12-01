@@ -1,0 +1,6 @@
+{
+  "name": "ENERGI BERSIH // LAB — Katalog & Edukasi Hemat Energi",
+  "description": "Panduan praktis efisiensi listrik rumah tangga, simulasi penghematan kWh, energi terbarukan surya-angin, dan katalog perangkat hemat daya.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
